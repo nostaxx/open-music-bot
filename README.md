@@ -14,7 +14,7 @@ Built with [discord.js](https://discord.js.org), [yt-dlp](https://github.com/yt-
 | `/queue` | Shows what is playing and what is next |
 | `/stop` | Clears the queue and leaves |
 
-The bot leaves when the queue ends or everyone else has left the channel.
+The bot leaves 5 minutes after the queue ends, or 1 minute after everyone else has left the channel.
 
 ## Setup
 

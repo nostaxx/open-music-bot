@@ -32,6 +32,7 @@ const commands = [
   command('stop', 'Clear the queue and leave the voice channel'),
 ];
 
+const EMPTY_CHANNEL_MS = 60_000;
 const sessions = new Map(); // guild id -> Session
 
 const client = new Client({
@@ -57,11 +58,12 @@ function startSession(voiceChannel, textChannel, tracks) {
     onPlay: (track) => say(`▶️ Now playing ${label(track)}`),
     onError: (track, err) => say(`⚠️ Couldn't play ${label(track)}: ${err.message}`),
     onEnd: () => {
+      clearTimeout(session.emptyTimer);
       sessions.delete(guild.id);
       if (connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
     },
   });
-  session.queue.push(...tracks);
+  session.add(tracks);
   sessions.set(guild.id, session);
 
   connection.subscribe(session.player);
@@ -104,7 +106,7 @@ async function play(interaction, voiceChannel) {
 
   // Looked up after the search: the previous session may have ended meanwhile.
   const session = sessions.get(interaction.guildId);
-  if (session) session.queue.push(...tracks);
+  if (session) session.add(tracks);
   else startSession(voiceChannel, interaction.channel, tracks);
   return interaction.editReply(tracks.length === 1 ? `Added ${label(tracks[0])}` : `Added ${tracks.length} songs`);
 }
@@ -112,7 +114,7 @@ async function play(interaction, voiceChannel) {
 function showQueue({ current, queue }) {
   const lines = queue.slice(0, 10).map((t, i) => `${i + 1}. ${label(t)}`);
   if (queue.length > 10) lines.push(`…and ${queue.length - 10} more`);
-  return [current ? `▶️ ${label(current)}` : 'Connecting…', ...lines].join('\n').slice(0, 2000);
+  return [current ? `▶️ ${label(current)}` : 'Nothing is playing right now.', ...lines].join('\n').slice(0, 2000);
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -133,8 +135,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       case 'play':
         return await play(interaction, voiceChannel);
       case 'skip':
-        session.skip();
-        return await interaction.reply('⏭️ Skipped');
+        return await (session.skip() ? interaction.reply('⏭️ Skipped') : refuse('Nothing to skip.'));
       case 'pause':
         return await (session.player.pause() ? interaction.reply('⏸️ Paused') : refuse('Nothing to pause.'));
       case 'resume':
@@ -148,10 +149,17 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
-// Don't keep streaming to an empty channel.
-client.on(Events.VoiceStateUpdate, (oldState) => {
-  const channel = oldState.guild.members.me?.voice.channel;
-  if (channel && !channel.members.some((m) => !m.user.bot)) sessions.get(oldState.guild.id)?.stop();
+// Leave an empty channel, but not over someone's brief connection drop.
+client.on(Events.VoiceStateUpdate, ({ guild }) => {
+  const session = sessions.get(guild.id);
+  const channel = guild.members.me?.voice.channel;
+  if (!session || !channel) return;
+  if (channel.members.some((m) => !m.user.bot)) {
+    clearTimeout(session.emptyTimer);
+    session.emptyTimer = null;
+  } else {
+    session.emptyTimer ??= setTimeout(() => session.stop(), EMPTY_CHANNEL_MS);
+  }
 });
 
 client.on(Events.Error, (err) => console.error('client:', err.message));

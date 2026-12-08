@@ -21,18 +21,19 @@ test('the yt-dlp error is extracted', () => {
   assert.equal(errorLine('WARNING: x\nERROR: [youtube] gone\n'), '[youtube] gone');
 });
 
-function fakeSession(open) {
+function fakeSession(open, idleMs = 5) {
   const log = [];
   let ended;
   const done = new Promise((resolve) => { ended = resolve; });
   const session = new Session({
     open,
+    idleMs,
     onPlay: (t) => log.push(`play ${t.url}`),
     onError: (t, err) => log.push(`error ${t.url} ${err.message}`),
     onEnd: ended,
   });
   session.player = Object.assign(new EventEmitter(), { play() {}, stop() {} });
-  session.queue.push({ url: 'a' }, { url: 'b' }, { url: 'c' });
+  session.add([{ url: 'a' }, { url: 'b' }, { url: 'c' }]);
   return { session, log, done };
 }
 const tick = () => new Promise(setImmediate);
@@ -46,6 +47,22 @@ test('a broken track is reported and the queue continues; skip advances', async 
   session.player.emit('idle');
   await done;
   assert.deepEqual(log, ['error a gone', 'play b', 'play c']);
+});
+
+test('an empty queue waits for more songs, and stop ends the wait', async () => {
+  const { session, log, done } = fakeSession(async () => {}, 60_000);
+  session.queue.length = 0;
+  session.run();
+  await tick();
+  assert.equal(session.skip(), false);
+  session.add([{ url: 'late' }]);
+  await tick();
+  session.player.emit('idle');
+  await tick();
+  assert.equal(session.current, null);
+  session.stop();
+  await done;
+  assert.deepEqual(log, ['play late']);
 });
 
 test('stop while a track is loading ends quietly', async () => {
