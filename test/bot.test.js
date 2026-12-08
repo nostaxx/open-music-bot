@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { test } from 'node:test';
+import { Session } from '../session.js';
+import { errorLine, toTarget, toTracks } from '../ytdlp.js';
+
+test('queries become a search or a link', () => {
+  assert.equal(toTarget(' daft punk ').target, 'ytsearch1:daft punk');
+  assert.equal(toTarget('a&b', 'ytmusic').target, 'https://music.youtube.com/search?q=a%26b#songs');
+  assert.equal(toTarget('https://youtu.be/LrM_Y39Gmhk', 'ytmusic').target, 'https://youtu.be/LrM_Y39Gmhk');
+});
+
+test('only videos become tracks', () => {
+  const video = { id: 'LrM_Y39Gmhk', title: 'Song', duration: 131 };
+  const track = { title: 'Song', duration: 131, url: 'https://www.youtube.com/watch?v=LrM_Y39Gmhk' };
+  assert.deepEqual(toTracks(video), [track]);
+  assert.deepEqual(toTracks({ entries: [null, { id: 'PL123' }, video] }), [track]);
+});
+
+test('the yt-dlp error is extracted', () => {
+  assert.equal(errorLine('WARNING: x\nERROR: [youtube] gone\n'), '[youtube] gone');
+});
+
+function fakeSession(open) {
+  const log = [];
+  let ended;
+  const done = new Promise((resolve) => { ended = resolve; });
+  const session = new Session({
+    open,
+    onPlay: (t) => log.push(`play ${t.url}`),
+    onError: (t, err) => log.push(`error ${t.url} ${err.message}`),
+    onEnd: ended,
+  });
+  session.player = Object.assign(new EventEmitter(), { play() {}, stop() {} });
+  session.queue.push({ url: 'a' }, { url: 'b' }, { url: 'c' });
+  return { session, log, done };
+}
+const tick = () => new Promise(setImmediate);
+
+test('a broken track is reported and the queue continues; skip advances', async () => {
+  const { session, log, done } = fakeSession(async (url) => { if (url === 'a') throw new Error('gone'); });
+  session.run();
+  await tick();
+  session.skip();
+  await tick();
+  session.player.emit('idle');
+  await done;
+  assert.deepEqual(log, ['error a gone', 'play b', 'play c']);
+});
+
+test('stop while a track is loading ends quietly', async () => {
+  const { session, log, done } = fakeSession((_, signal) =>
+    new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))));
+  session.run();
+  session.stop();
+  await done;
+  assert.deepEqual(log, []);
+});

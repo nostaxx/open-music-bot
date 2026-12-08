@@ -1,0 +1,166 @@
+import {
+  ApplicationIntegrationType, Client, Events, GatewayIntentBits, InteractionContextType, MessageFlags,
+  SlashCommandBuilder, escapeMarkdown,
+} from 'discord.js';
+import { VoiceConnectionStatus, entersState, joinVoiceChannel } from '@discordjs/voice';
+import { Session } from './session.js';
+import { findTracks } from './ytdlp.js';
+
+if (!process.env.DISCORD_TOKEN) {
+  console.error('DISCORD_TOKEN is missing. Copy .env.example to .env and paste your bot token.');
+  process.exit(1);
+}
+
+const command = (name, description) =>
+  new SlashCommandBuilder().setName(name).setDescription(description)
+    .setContexts(InteractionContextType.Guild)
+    .setIntegrationTypes(ApplicationIntegrationType.GuildInstall);
+
+const commands = [
+  command('play', 'Play a song or playlist, or add it to the queue')
+    .addStringOption((o) =>
+      o.setName('query').setDescription('Song name, or a YouTube / YouTube Music link').setRequired(true).setMaxLength(500))
+    .addStringOption((o) =>
+      o.setName('source').setDescription('Where to search (default: YouTube)').addChoices(
+        { name: 'YouTube', value: 'youtube' },
+        { name: 'YouTube Music', value: 'ytmusic' },
+      )),
+  command('skip', 'Skip the current song'),
+  command('pause', 'Pause the music'),
+  command('resume', 'Resume the music'),
+  command('queue', 'Show what is playing and what is next'),
+  command('stop', 'Clear the queue and leave the voice channel'),
+];
+
+const sessions = new Map(); // guild id -> Session
+
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
+  allowedMentions: { parse: [] },
+});
+
+function label({ title, duration }) {
+  if (!duration) return `**${escapeMarkdown(title)}**`;
+  const time = new Date(duration * 1000).toISOString().slice(duration >= 3600 ? 11 : 14, 19);
+  return `**${escapeMarkdown(title)}** (${time})`;
+}
+
+function startSession(voiceChannel, textChannel, tracks) {
+  const { guild } = voiceChannel;
+  const say = (text) => textChannel?.send(text).catch((err) => console.error('send:', err.message));
+  const connection = joinVoiceChannel({
+    channelId: voiceChannel.id,
+    guildId: guild.id,
+    adapterCreator: guild.voiceAdapterCreator,
+  });
+  const session = new Session({
+    onPlay: (track) => say(`▶️ Now playing ${label(track)}`),
+    onError: (track, err) => say(`⚠️ Couldn't play ${label(track)}: ${err.message}`),
+    onEnd: () => {
+      sessions.delete(guild.id);
+      if (connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
+    },
+  });
+  session.queue.push(...tracks);
+  sessions.set(guild.id, session);
+
+  connection.subscribe(session.player);
+  connection.on('error', (err) => console.error('voice:', err.message));
+  connection.on(VoiceConnectionStatus.Disconnected, async () => {
+    try {
+      // Being moved to another channel reconnects by itself; being kicked does not.
+      await Promise.race([
+        entersState(connection, VoiceConnectionStatus.Signalling, 5_000),
+        entersState(connection, VoiceConnectionStatus.Connecting, 5_000),
+      ]);
+    } catch {
+      session.stop();
+    }
+  });
+
+  entersState(connection, VoiceConnectionStatus.Ready, 20_000).then(
+    () => session.run(),
+    (err) => {
+      console.error('voice connect:', err.message);
+      say("⚠️ Couldn't connect to the voice channel.");
+      session.onEnd();
+    },
+  ).catch(console.error);
+}
+
+async function play(interaction, voiceChannel) {
+  if (!voiceChannel.joinable || !voiceChannel.speakable) {
+    return interaction.reply({ content: 'I need the Connect and Speak permissions in your voice channel.', flags: MessageFlags.Ephemeral });
+  }
+  await interaction.deferReply();
+  let tracks;
+  try {
+    tracks = await findTracks(interaction.options.getString('query'), interaction.options.getString('source'));
+  } catch (err) {
+    console.error('search:', err.cause?.message ?? err.message);
+    return interaction.editReply(`⚠️ ${err.message}`);
+  }
+  if (!tracks.length) return interaction.editReply('Nothing found.');
+
+  // Looked up after the search: the previous session may have ended meanwhile.
+  const session = sessions.get(interaction.guildId);
+  if (session) session.queue.push(...tracks);
+  else startSession(voiceChannel, interaction.channel, tracks);
+  return interaction.editReply(tracks.length === 1 ? `Added ${label(tracks[0])}` : `Added ${tracks.length} songs`);
+}
+
+function showQueue({ current, queue }) {
+  const lines = queue.slice(0, 10).map((t, i) => `${i + 1}. ${label(t)}`);
+  if (queue.length > 10) lines.push(`…and ${queue.length - 10} more`);
+  return [current ? `▶️ ${label(current)}` : 'Connecting…', ...lines].join('\n').slice(0, 2000);
+}
+
+client.on(Events.InteractionCreate, async (interaction) => {
+  if (!interaction.isChatInputCommand() || !interaction.inCachedGuild()) return;
+  const refuse = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
+  try {
+    const { commandName, guild, guildId, member } = interaction;
+    const session = sessions.get(guildId);
+    if (commandName !== 'play' && !session) return await refuse('Nothing is playing.');
+    if (commandName === 'queue') return await interaction.reply(showQueue(session));
+
+    const voiceChannel = member.voice.channel;
+    if (!voiceChannel) return await refuse('Join a voice channel first.');
+    const botChannelId = guild.members.me.voice.channelId;
+    if (session && botChannelId && botChannelId !== voiceChannel.id) return await refuse('Join my voice channel first.');
+
+    switch (commandName) {
+      case 'play':
+        return await play(interaction, voiceChannel);
+      case 'skip':
+        session.skip();
+        return await interaction.reply('⏭️ Skipped');
+      case 'pause':
+        return await (session.player.pause() ? interaction.reply('⏸️ Paused') : refuse('Nothing to pause.'));
+      case 'resume':
+        return await (session.player.unpause() ? interaction.reply('▶️ Resumed') : refuse('The music is not paused.'));
+      case 'stop':
+        session.stop();
+        return await interaction.reply('⏹️ Stopped');
+    }
+  } catch (err) {
+    console.error('command:', err);
+  }
+});
+
+// Don't keep streaming to an empty channel.
+client.on(Events.VoiceStateUpdate, (oldState) => {
+  const channel = oldState.guild.members.me?.voice.channel;
+  if (channel && !channel.members.some((m) => !m.user.bot)) sessions.get(oldState.guild.id)?.stop();
+});
+
+client.on(Events.Error, (err) => console.error('client:', err.message));
+
+client.once(Events.ClientReady, async () => {
+  await client.application.commands.set(commands);
+  console.log(`Logged in as ${client.user.tag}`);
+  // 3148800 = View Channel + Send Messages + Connect + Speak
+  console.log(`Invite: https://discord.com/oauth2/authorize?client_id=${client.application.id}&scope=bot+applications.commands&permissions=3148800`);
+});
+
+await client.login(process.env.DISCORD_TOKEN);
