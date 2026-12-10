@@ -29,6 +29,7 @@ It plays YouTube and YouTube Music in a voice channel, with no Google login or A
 | `/play query [source] [next]` | Plays a song name, video link or playlist link, or adds it to the queue. `source` picks YouTube (default) or YouTube Music for name searches. `next` puts it at the front of the queue. |
 | `/skip`, `/skipto position` | Skips the current song, or skips to a song in the queue |
 | `/pause`, `/resume` | Pauses and resumes |
+| `/nowplaying` | Shows the current song and how far it has played |
 | `/queue` | Shows what is playing and what is next |
 | `/loop mode` | Repeats the current song, the whole queue, or nothing |
 | `/shuffle` | Shuffles the queue |

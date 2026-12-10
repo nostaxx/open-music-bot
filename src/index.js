@@ -32,6 +32,7 @@ const commands = [
   command('pause', 'Pause the music'),
   command('resume', 'Resume the music'),
   command('queue', 'Show what is playing and what is next'),
+  command('nowplaying', 'Show the current song and how far it has played'),
   command('loop', 'Repeat the current song or the whole queue')
     .addStringOption((o) => o.setName('mode').setDescription('What to repeat').setRequired(true).addChoices(
       { name: 'Off', value: 'off' },
@@ -57,10 +58,11 @@ const client = new Client({
   allowedMentions: { parse: [] },
 });
 
+const clock = (seconds, long = seconds >= 3600) =>
+  new Date(seconds * 1000).toISOString().slice(long ? 11 : 14, 19);
+
 function label({ title, duration }) {
-  if (!duration) return `**${escapeMarkdown(title)}**`;
-  const time = new Date(duration * 1000).toISOString().slice(duration >= 3600 ? 11 : 14, 19);
-  return `**${escapeMarkdown(title)}** (${time})`;
+  return duration ? `**${escapeMarkdown(title)}** (${clock(duration)})` : `**${escapeMarkdown(title)}**`;
 }
 
 function startSession(voiceChannel, textChannel, tracks) {
@@ -137,6 +139,19 @@ function showQueue({ current, queue, loop }) {
   return [current ? `▶️ ${label(current)}` : 'Nothing is playing right now.', ...lines].join('\n').slice(0, 2000);
 }
 
+function progressBar(played, duration, width = 16) {
+  if (!duration) return clock(played);
+  const filled = Math.min(width - 1, Math.floor((played / duration) * width));
+  const long = duration >= 3600;
+  return `${'▬'.repeat(filled)}🔘${'▬'.repeat(width - 1 - filled)} ${clock(played, long)} / ${clock(duration, long)}`;
+}
+
+function showNowPlaying({ current, player }) {
+  if (!current) return 'Nothing is playing right now.';
+  const played = Math.floor((player.state.resource?.playbackDuration ?? 0) / 1000);
+  return `▶️ ${label(current)}\n${progressBar(played, current.duration)}`;
+}
+
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand() || !interaction.inCachedGuild()) return;
   const refuse = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
@@ -145,6 +160,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const session = sessions.get(guildId);
     if (commandName !== 'play' && !session) return await refuse('Nothing is playing.');
     if (commandName === 'queue') return await interaction.reply(showQueue(session));
+    if (commandName === 'nowplaying') return await interaction.reply(showNowPlaying(session));
 
     const voiceChannel = member.voice.channel;
     if (!voiceChannel) return await refuse('Join a voice channel first.');
