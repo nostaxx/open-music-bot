@@ -26,11 +26,14 @@ It plays YouTube and YouTube Music in a voice channel, with no Google login or A
 
 | Command | What it does |
 |---|---|
-| `/play query [source]` | Plays a song name, video link or playlist link, or adds it to the queue. `source` picks YouTube (default) or YouTube Music for name searches. |
-| `/skip` | Skips the current song |
+| `/play query [source] [next]` | Plays a song name, video link or playlist link, or adds it to the queue. `source` picks YouTube (default) or YouTube Music for name searches. `next` puts it at the front of the queue. |
+| `/skip`, `/skipto position` | Skips the current song, or skips to a song in the queue |
 | `/pause`, `/resume` | Pauses and resumes |
 | `/queue` | Shows what is playing and what is next |
 | `/loop mode` | Repeats the current song, the whole queue, or nothing |
+| `/shuffle` | Shuffles the queue |
+| `/remove position`, `/move from to` | Removes or moves a song in the queue |
+| `/clear` | Empties the queue but keeps playing the current song |
 | `/stop` | Clears the queue and leaves |
 
 > [!NOTE]

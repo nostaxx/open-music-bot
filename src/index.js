@@ -24,8 +24,11 @@ const commands = [
       o.setName('source').setDescription('Where to search (default: YouTube)').addChoices(
         { name: 'YouTube', value: 'youtube' },
         { name: 'YouTube Music', value: 'ytmusic' },
-      )),
+      ))
+    .addBooleanOption((o) => o.setName('next').setDescription('Play it next instead of at the end of the queue')),
   command('skip', 'Skip the current song'),
+  command('skipto', 'Skip to a song in the queue')
+    .addIntegerOption((o) => o.setName('position').setDescription('Queue position').setRequired(true).setMinValue(1)),
   command('pause', 'Pause the music'),
   command('resume', 'Resume the music'),
   command('queue', 'Show what is playing and what is next'),
@@ -35,6 +38,13 @@ const commands = [
       { name: 'Current song', value: 'track' },
       { name: 'Whole queue', value: 'queue' },
     )),
+  command('shuffle', 'Shuffle the queue'),
+  command('remove', 'Remove a song from the queue')
+    .addIntegerOption((o) => o.setName('position').setDescription('Queue position').setRequired(true).setMinValue(1)),
+  command('move', 'Move a song to another place in the queue')
+    .addIntegerOption((o) => o.setName('from').setDescription('Current position').setRequired(true).setMinValue(1))
+    .addIntegerOption((o) => o.setName('to').setDescription('New position').setRequired(true).setMinValue(1)),
+  command('clear', 'Remove every song from the queue, but keep playing the current one'),
   command('stop', 'Clear the queue and leave the voice channel'),
 ];
 
@@ -110,12 +120,14 @@ async function play(interaction, voiceChannel) {
     return interaction.editReply(`⚠️ ${err.message}`);
   }
   if (!tracks.length) return interaction.editReply('Nothing found.');
+  const next = interaction.options.getBoolean('next') ?? false;
 
   // Looked up after the search: the previous session may have ended meanwhile.
   const session = sessions.get(interaction.guildId);
-  if (session) session.add(tracks);
+  if (session) session.add(tracks, next);
   else startSession(voiceChannel, interaction.channel, tracks);
-  return interaction.editReply(tracks.length === 1 ? `Added ${label(tracks[0])}` : `Added ${tracks.length} songs`);
+  const added = tracks.length === 1 ? `Added ${label(tracks[0])}` : `Added ${tracks.length} songs`;
+  return interaction.editReply(next && session ? `${added} to play next` : added);
 }
 
 function showQueue({ current, queue, loop }) {
@@ -144,6 +156,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return await play(interaction, voiceChannel);
       case 'skip':
         return await (session.skip() ? interaction.reply('⏭️ Skipped') : refuse('Nothing to skip.'));
+      case 'skipto': {
+        const n = options.getInteger('position');
+        return await (session.skipTo(n) ? interaction.reply(`⏭️ Skipped to song ${n}`) : refuse(`There is no song ${n} in the queue.`));
+      }
       case 'pause':
         return await (session.player.pause() ? interaction.reply('⏸️ Paused') : refuse('Nothing to pause.'));
       case 'resume':
@@ -154,6 +170,22 @@ client.on(Events.InteractionCreate, async (interaction) => {
       case 'loop':
         session.loop = options.getString('mode');
         return await interaction.reply(LOOP_TEXT[session.loop]);
+      case 'shuffle':
+        if (session.queue.length < 2) return await refuse('Add more songs to shuffle first.');
+        session.shuffle();
+        return await interaction.reply(`🔀 Shuffled ${session.queue.length} songs`);
+      case 'remove': {
+        const track = session.remove(options.getInteger('position'));
+        return await (track ? interaction.reply(`🗑️ Removed ${label(track)}`) : refuse('There is no song at that position.'));
+      }
+      case 'move': {
+        const to = Math.min(options.getInteger('to'), session.queue.length);
+        const track = session.move(options.getInteger('from'), to);
+        return await (track ? interaction.reply(`↕️ Moved ${label(track)} to position ${to}`) : refuse('There is no song at that position.'));
+      }
+      case 'clear':
+        session.queue.length = 0;
+        return await interaction.reply('🧹 Cleared the queue');
     }
   } catch (err) {
     console.error('command:', err);

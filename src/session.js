@@ -51,9 +51,10 @@ export class Session {
     this.onEnd();
   }
 
-  add(tracks) {
+  add(tracks, next = false) {
     this.#stopped = false;
-    this.queue.push(...tracks);
+    if (next) this.queue.unshift(...tracks);
+    else this.queue.push(...tracks);
     if (!this.current) this.#abort.abort();
   }
 
@@ -62,6 +63,33 @@ export class Session {
     if (!this.current) return false;
     this.#abort.abort();
     return true;
+  }
+
+  /** Skips to queue position n (1-based). Returns false if there is no such position. */
+  skipTo(n) {
+    if (!this.current || n > this.queue.length) return false;
+    const passed = this.queue.splice(0, n - 1);
+    if (this.loop === 'queue') this.queue.push(...passed);
+    return this.skip();
+  }
+
+  /** Removes queue position n (1-based) and returns that track, or undefined. */
+  remove(n) {
+    return this.queue.splice(n - 1, 1)[0];
+  }
+
+  /** Moves the track at position from to position to (1-based). Returns it, or undefined. */
+  move(from, to) {
+    const [track] = this.queue.splice(from - 1, 1);
+    if (track) this.queue.splice(to - 1, 0, track);
+    return track;
+  }
+
+  shuffle() {
+    for (let i = this.queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [this.queue[i], this.queue[j]] = [this.queue[j], this.queue[i]];
+    }
   }
 
   stop() {

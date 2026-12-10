@@ -104,3 +104,25 @@ test('loop queue keeps finished and skipped songs but drops broken ones', async 
   session.stop();
   assert.deepEqual(log, ['play a', 'error b gone', 'play c', 'play a']);
 });
+
+test('queue editing: play next, move, remove, skipTo, shuffle', async () => {
+  const { session, log } = fakeSession(async () => {});
+  const urls = () => session.queue.map((t) => t.url);
+  session.add([{ url: 'n' }], true);
+  assert.deepEqual(urls(), ['n', 'a', 'b', 'c']);
+  assert.equal(session.move(4, 1).url, 'c');
+  assert.deepEqual(urls(), ['c', 'n', 'a', 'b']);
+  assert.equal(session.remove(2).url, 'n');
+  assert.equal(session.remove(9), undefined);
+  session.shuffle();
+  assert.deepEqual(urls().sort(), ['a', 'b', 'c']);
+  session.queue.sort((x, y) => x.url.localeCompare(y.url));
+  assert.equal(session.skipTo(1), false); // nothing playing yet
+  session.run();
+  await tick();
+  assert.equal(session.skipTo(5), false);
+  assert.equal(session.skipTo(2), true);
+  await tick();
+  assert.deepEqual(log, ['play a', 'play c']);
+  session.stop();
+});
