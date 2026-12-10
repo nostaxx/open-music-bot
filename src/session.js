@@ -30,9 +30,11 @@ export class Session {
       let played = false;
       let failed = false;
       try {
-        this.player.play(await this.open(this.current.url, signal));
+        const resource = await this.open(this.current.url, signal);
+        this.player.play(resource);
         this.onPlay(this.current);
         await once(this.player, AudioPlayerStatus.Idle, { signal });
+        if (resource?.metadata?.error) throw resource.metadata.error; // cut short: report it, don't loop it
         played = true;
       } catch (err) {
         if (!signal.aborted) {

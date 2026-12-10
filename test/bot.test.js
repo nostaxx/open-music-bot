@@ -105,6 +105,21 @@ test('loop queue keeps finished and skipped songs but drops broken ones', async 
   assert.deepEqual(log, ['play a', 'error b gone', 'play c', 'play a']);
 });
 
+test('a song cut short is reported and not looped', async () => {
+  const { session, log, done } = fakeSession(async (url) => (url === 'a' ? { metadata: { error: new Error('cut') } } : {}));
+  session.loop = 'track';
+  session.run();
+  await tick();
+  session.player.emit('idle');
+  await tick();
+  session.loop = 'off';
+  session.player.emit('idle');
+  await tick();
+  session.player.emit('idle');
+  await done;
+  assert.deepEqual(log, ['play a', 'error a cut', 'play b', 'play c']);
+});
+
 test('queue editing: play next, move, remove, skipTo, shuffle', async () => {
   const { session, log } = fakeSession(async () => {});
   const urls = () => session.queue.map((t) => t.url);

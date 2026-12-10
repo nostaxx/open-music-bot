@@ -42,7 +42,11 @@ export async function findTracks(query, source) {
   }
 }
 
-/** Streams a track; aborting the signal kills yt-dlp. Rejects if yt-dlp exits without producing audio. */
+/**
+ * Streams a track; aborting the signal kills yt-dlp. Rejects if yt-dlp exits without producing audio.
+ * If yt-dlp fails after audio started (e.g. YouTube cut the download), the stream just ends early,
+ * so the error is left in resource.metadata.error for the caller to check once playback ends.
+ */
 export async function openAudio(url, signal) {
   const proc = spawn(
     YTDLP,
@@ -50,9 +54,14 @@ export async function openAudio(url, signal) {
     { signal, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   let stderr = '';
+  const status = { error: null };
   proc.stderr.on('data', (d) => { stderr = (stderr + d).slice(-4000); });
   proc.on('error', (err) => { if (err.name !== 'AbortError') console.error('yt-dlp:', err.message); });
-  proc.on('close', (code) => { if (code && !signal.aborted) console.error(`yt-dlp exited ${code}: ${stderr}`); });
+  proc.on('close', (code) => {
+    if (!code || signal.aborted) return;
+    console.error(`yt-dlp exited ${code}: ${stderr}`);
+    status.error = new Error(errorLine(stderr));
+  });
 
   // Read ahead of playback so YouTube doesn't drop a slow or paused download.
   const audio = proc.stdout.pipe(new PassThrough({ highWaterMark: 32 << 20 }));
@@ -64,5 +73,5 @@ export async function openAudio(url, signal) {
 
   const { stream, type } = await demuxProbe(audio);
   signal.throwIfAborted();
-  return createAudioResource(stream, { inputType: type });
+  return createAudioResource(stream, { inputType: type, metadata: status });
 }
