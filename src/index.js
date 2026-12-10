@@ -65,6 +65,8 @@ function label({ title, duration }) {
   return duration ? `**${escapeMarkdown(title)}** (${clock(duration)})` : `**${escapeMarkdown(title)}**`;
 }
 
+const by = (track) => (track.by ? ` · <@${track.by}>` : ''); // allowedMentions is empty, so this never pings
+
 const buttons = new ActionRowBuilder().addComponents(
   new ButtonBuilder().setCustomId('toggle').setEmoji('⏯️').setStyle(ButtonStyle.Secondary),
   new ButtonBuilder().setCustomId('skip').setEmoji('⏭️').setStyle(ButtonStyle.Secondary),
@@ -85,7 +87,7 @@ function startSession(voiceChannel, textChannel, tracks) {
   const session = new Session({
     onPlay: (track) => {
       clearPanel();
-      panel = say({ content: `▶️ Now playing ${label(track)}`, components: [buttons] });
+      panel = say({ content: `▶️ Now playing ${label(track)}${by(track)}`, components: [buttons] });
     },
     onError: (track, err) => say(`⚠️ Couldn't play ${label(track)}: ${err.message}`),
     onEnd: () => {
@@ -135,6 +137,7 @@ async function play(interaction, voiceChannel) {
     return interaction.editReply(`⚠️ ${err.message}`);
   }
   if (!tracks.length) return interaction.editReply('Nothing found.');
+  for (const t of tracks) t.by = interaction.user.id;
   const next = interaction.options.getBoolean('next') ?? false;
 
   // Looked up after the search: the previous session may have ended meanwhile.
@@ -146,10 +149,10 @@ async function play(interaction, voiceChannel) {
 }
 
 function showQueue({ current, queue, loop }) {
-  const lines = queue.slice(0, 10).map((t, i) => `${i + 1}. ${label(t)}`);
+  const lines = queue.slice(0, 10).map((t, i) => `${i + 1}. ${label(t)}${by(t)}`);
   if (queue.length > 10) lines.push(`…and ${queue.length - 10} more`);
   if (loop !== 'off') lines.push(LOOP_TEXT[loop]);
-  return [current ? `▶️ ${label(current)}` : 'Nothing is playing right now.', ...lines].join('\n').slice(0, 2000);
+  return [current ? `▶️ ${label(current)}${by(current)}` : 'Nothing is playing right now.', ...lines].join('\n').slice(0, 2000);
 }
 
 function progressBar(played, duration, width = 16) {
@@ -162,7 +165,7 @@ function progressBar(played, duration, width = 16) {
 function showNowPlaying({ current, player }) {
   if (!current) return 'Nothing is playing right now.';
   const played = Math.floor((player.state.resource?.playbackDuration ?? 0) / 1000);
-  return `▶️ ${label(current)}\n${progressBar(played, current.duration)}`;
+  return `▶️ ${label(current)}${by(current)}\n${progressBar(played, current.duration)}`;
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -185,21 +188,21 @@ client.on(Events.InteractionCreate, async (interaction) => {
       case 'play':
         return await play(interaction, voiceChannel);
       case 'skip':
-        return await (session.skip() ? interaction.reply('⏭️ Skipped') : refuse('Nothing to skip.'));
+        return await (session.skip() ? interaction.reply(`⏭️ Skipped by ${member}`) : refuse('Nothing to skip.'));
       case 'skipto': {
         const n = options.getInteger('position');
         return await (session.skipTo(n) ? interaction.reply(`⏭️ Skipped to song ${n}`) : refuse(`There is no song ${n} in the queue.`));
       }
       case 'toggle':
-        if (session.player.unpause()) return await interaction.reply('▶️ Resumed');
-        return await (session.player.pause() ? interaction.reply('⏸️ Paused') : refuse('Nothing to pause.'));
+        if (session.player.unpause()) return await interaction.reply(`▶️ Resumed by ${member}`);
+        return await (session.player.pause() ? interaction.reply(`⏸️ Paused by ${member}`) : refuse('Nothing to pause.'));
       case 'pause':
         return await (session.player.pause() ? interaction.reply('⏸️ Paused') : refuse('Nothing to pause.'));
       case 'resume':
         return await (session.player.unpause() ? interaction.reply('▶️ Resumed') : refuse('The music is not paused.'));
       case 'stop':
         session.stop();
-        return await interaction.reply('⏹️ Stopped');
+        return await interaction.reply(`⏹️ Stopped by ${member}`);
       case 'loop':
         session.loop = options.getString('mode');
         return await interaction.reply(LOOP_TEXT[session.loop]);

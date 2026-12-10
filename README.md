@@ -30,7 +30,7 @@ It plays YouTube and YouTube Music in a voice channel, with no Google login or A
 | `/skip`, `/skipto position` | Skips the current song, or skips to a song in the queue |
 | `/pause`, `/resume` | Pauses and resumes |
 | `/nowplaying` | Shows the current song and how far it has played |
-| `/queue` | Shows what is playing and what is next |
+| `/queue` | Shows what is playing, what is next and who added it |
 | `/loop mode` | Repeats the current song, the whole queue, or nothing |
 | `/shuffle` | Shuffles the queue |
 | `/remove position`, `/move from to` | Removes or moves a song in the queue |
