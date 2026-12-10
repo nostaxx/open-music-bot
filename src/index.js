@@ -167,7 +167,13 @@ function showQueue({ current, queue, loop }) {
   const lines = queue.slice(0, 10).map((t, i) => `${i + 1}. ${label(t)}${by(t)}`);
   if (queue.length > 10) lines.push(`…and ${queue.length - 10} more`);
   if (loop !== 'off') lines.push(LOOP_TEXT[loop]);
-  return [current ? `▶️ ${label(current)}${by(current)}` : 'Nothing is playing right now.', ...lines].join('\n').slice(0, 2000);
+  // Whole lines only, so the 2000-character limit never cuts a mention or bold text in half.
+  let text = current ? `▶️ ${label(current)}${by(current)}` : 'Nothing is playing right now.';
+  for (const line of lines) {
+    if (text.length + 1 + line.length > 2000) break;
+    text += `\n${line}`;
+  }
+  return text;
 }
 
 function progressBar(played, duration, width = 16) {
