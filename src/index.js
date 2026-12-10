@@ -211,7 +211,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
       case 'toggle':
         if (session.player.unpause()) return await interaction.reply(`▶️ Resumed by ${member}`);
-        return await (session.player.pause() ? interaction.reply(`⏸️ Paused by ${member}`) : refuse('Nothing to pause.'));
+        if (session.player.pause()) return await interaction.reply(`⏸️ Paused by ${member}`);
+        // Neither works while a song is loading or the voice connection is coming back.
+        return await refuse(session.current ? 'The song is still loading. Try again in a moment.' : 'Nothing is playing.');
       case 'pause':
         return await (session.player.pause() ? interaction.reply('⏸️ Paused') : refuse('Nothing to pause.'));
       case 'resume':
