@@ -120,6 +120,18 @@ test('a song cut short is reported and not looped', async () => {
   assert.deepEqual(log, ['play a', 'error a cut', 'play b', 'play c']);
 });
 
+test('skipTo in queue loop keeps the loop order', async () => {
+  const { session } = fakeSession(async () => {});
+  session.add([{ url: 'd' }]);
+  session.loop = 'queue';
+  session.run();
+  await tick();
+  session.skipTo(3);
+  await tick();
+  assert.deepEqual([session.current.url, ...session.queue.map((t) => t.url)], ['d', 'a', 'b', 'c']);
+  session.stop();
+});
+
 test('queue editing: play next, move, remove, skipTo, shuffle', async () => {
   const { session, log } = fakeSession(async () => {});
   const urls = () => session.queue.map((t) => t.url);

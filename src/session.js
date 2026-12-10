@@ -11,6 +11,7 @@ export class Session {
   player = createAudioPlayer();
   #abort = new AbortController();
   #stopped = false;
+  #requeued = false; // skipTo already put the current song back in the loop
 
   constructor({ onPlay, onError, onEnd, open = openAudio, idleMs = 5 * 60_000 }) {
     Object.assign(this, { onPlay, onError, onEnd, open, idleMs });
@@ -21,6 +22,7 @@ export class Session {
     while (!this.#stopped) {
       this.current = this.queue.shift() ?? null;
       this.#abort = new AbortController();
+      this.#requeued = false;
       const { signal } = this.#abort;
       if (!this.current) {
         await sleep(this.idleMs, null, { signal }).catch(() => {}); // add() and stop() end the wait early
@@ -48,7 +50,7 @@ export class Session {
       // Track loop replays only a finished song, so skip moves on; queue loop keeps skipped songs too.
       if (this.#stopped || failed) continue;
       if (this.loop === 'track' && played) this.queue.unshift(this.current);
-      if (this.loop === 'queue') this.queue.push(this.current);
+      if (this.loop === 'queue' && !this.#requeued) this.queue.push(this.current);
     }
     this.onEnd();
   }
@@ -71,7 +73,10 @@ export class Session {
   skipTo(n) {
     if (!this.current || n > this.queue.length) return false;
     const passed = this.queue.splice(0, n - 1);
-    if (this.loop === 'queue') this.queue.push(...passed);
+    if (this.loop === 'queue') {
+      this.queue.push(this.current, ...passed); // keeps the loop order: current song, then the ones passed over
+      this.#requeued = true;
+    }
     return this.skip();
   }
 
