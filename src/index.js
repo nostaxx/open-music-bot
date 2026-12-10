@@ -90,6 +90,7 @@ function startSession(voiceChannel, textChannel, tracks) {
   const say = (msg) => textChannel?.send(msg).catch((err) => console.error('send:', err.message));
   // Only the newest "Now playing" message keeps its buttons.
   let panel;
+  let announced; // the track the newest "Now playing" message is about
   const clearPanel = () => panel?.then((m) => m?.edit({ components: [] })).catch(() => {});
   const connection = joinVoiceChannel({
     channelId: voiceChannel.id,
@@ -98,6 +99,8 @@ function startSession(voiceChannel, textChannel, tracks) {
   });
   const session = new Session({
     onPlay: (track) => {
+      if (track === announced) return; // a looped replay: the current message still applies
+      announced = track;
       clearPanel();
       panel = say({ content: `▶️ Now playing ${label(track)}${by(track)}`, components: [buttons] });
     },
