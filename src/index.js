@@ -29,10 +29,17 @@ const commands = [
   command('pause', 'Pause the music'),
   command('resume', 'Resume the music'),
   command('queue', 'Show what is playing and what is next'),
+  command('loop', 'Repeat the current song or the whole queue')
+    .addStringOption((o) => o.setName('mode').setDescription('What to repeat').setRequired(true).addChoices(
+      { name: 'Off', value: 'off' },
+      { name: 'Current song', value: 'track' },
+      { name: 'Whole queue', value: 'queue' },
+    )),
   command('stop', 'Clear the queue and leave the voice channel'),
 ];
 
 const EMPTY_CHANNEL_MS = 60_000;
+const LOOP_TEXT = { off: '➡️ Loop is off', track: '🔂 Looping the current song', queue: '🔁 Looping the queue' };
 const sessions = new Map(); // guild id -> Session
 
 const client = new Client({
@@ -111,9 +118,10 @@ async function play(interaction, voiceChannel) {
   return interaction.editReply(tracks.length === 1 ? `Added ${label(tracks[0])}` : `Added ${tracks.length} songs`);
 }
 
-function showQueue({ current, queue }) {
+function showQueue({ current, queue, loop }) {
   const lines = queue.slice(0, 10).map((t, i) => `${i + 1}. ${label(t)}`);
   if (queue.length > 10) lines.push(`…and ${queue.length - 10} more`);
+  if (loop !== 'off') lines.push(LOOP_TEXT[loop]);
   return [current ? `▶️ ${label(current)}` : 'Nothing is playing right now.', ...lines].join('\n').slice(0, 2000);
 }
 
@@ -121,7 +129,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand() || !interaction.inCachedGuild()) return;
   const refuse = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
   try {
-    const { commandName, guild, guildId, member } = interaction;
+    const { commandName, guild, guildId, member, options } = interaction;
     const session = sessions.get(guildId);
     if (commandName !== 'play' && !session) return await refuse('Nothing is playing.');
     if (commandName === 'queue') return await interaction.reply(showQueue(session));
@@ -143,6 +151,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
       case 'stop':
         session.stop();
         return await interaction.reply('⏹️ Stopped');
+      case 'loop':
+        session.loop = options.getString('mode');
+        return await interaction.reply(LOOP_TEXT[session.loop]);
     }
   } catch (err) {
     console.error('command:', err);

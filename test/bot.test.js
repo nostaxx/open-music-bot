@@ -73,3 +73,34 @@ test('stop while a track is loading ends quietly', async () => {
   await done;
   assert.deepEqual(log, []);
 });
+
+test('loop track replays a finished song, and skip moves on', async () => {
+  const { session, log, done } = fakeSession(async () => {});
+  session.loop = 'track';
+  session.run();
+  await tick();
+  session.player.emit('idle');
+  await tick();
+  session.skip();
+  await tick();
+  session.loop = 'off';
+  session.player.emit('idle');
+  await tick();
+  session.player.emit('idle');
+  await done;
+  assert.deepEqual(log, ['play a', 'play a', 'play b', 'play c']);
+});
+
+test('loop queue keeps finished and skipped songs but drops broken ones', async () => {
+  const { session, log } = fakeSession(async (url) => { if (url === 'b') throw new Error('gone'); });
+  session.loop = 'queue';
+  session.run();
+  await tick();
+  session.skip();
+  await tick();
+  session.player.emit('idle');
+  await tick();
+  assert.deepEqual([session.current.url, ...session.queue.map((t) => t.url)], ['a', 'c']); // a is playing again
+  session.stop();
+  assert.deepEqual(log, ['play a', 'error b gone', 'play c', 'play a']);
+});

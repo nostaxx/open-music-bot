@@ -16,6 +16,7 @@ It plays YouTube and YouTube Music in a voice channel, with no Google login or A
 ## ✨ Features
 
 - 🔍 Plays song names, video links and playlist links from YouTube or YouTube Music
+- 🔁 Loop, shuffle and edit the queue, with buttons on every "Now playing" message
 - 🔑 No Google login or API key needed
 - 🔒 Supports Discord's end-to-end encrypted voice (DAVE)
 - 🐳 Starts with one Docker Compose command
@@ -29,6 +30,7 @@ It plays YouTube and YouTube Music in a voice channel, with no Google login or A
 | `/skip` | Skips the current song |
 | `/pause`, `/resume` | Pauses and resumes |
 | `/queue` | Shows what is playing and what is next |
+| `/loop mode` | Repeats the current song, the whole queue, or nothing |
 | `/stop` | Clears the queue and leaves |
 
 > [!NOTE]

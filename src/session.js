@@ -7,6 +7,7 @@ import { openAudio } from './ytdlp.js';
 export class Session {
   queue = [];
   current = null;
+  loop = 'off'; // 'off' | 'track' | 'queue'
   player = createAudioPlayer();
   #abort = new AbortController();
   #stopped = false;
@@ -26,16 +27,26 @@ export class Session {
         if (!this.queue.length) break;
         continue;
       }
+      let played = false;
+      let failed = false;
       try {
         this.player.play(await this.open(this.current.url, signal));
         this.onPlay(this.current);
         await once(this.player, AudioPlayerStatus.Idle, { signal });
+        played = true;
       } catch (err) {
-        if (!signal.aborted) this.onError(this.current, err);
+        if (!signal.aborted) {
+          failed = true;
+          this.onError(this.current, err);
+        }
       } finally {
         this.#abort.abort();
         this.player.stop(true);
       }
+      // Track loop replays only a finished song, so skip moves on; queue loop keeps skipped songs too.
+      if (this.#stopped || failed) continue;
+      if (this.loop === 'track' && played) this.queue.unshift(this.current);
+      if (this.loop === 'queue') this.queue.push(this.current);
     }
     this.onEnd();
   }
