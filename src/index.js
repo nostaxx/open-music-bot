@@ -237,9 +237,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const track = session.move(options.getInteger('from'), to);
         return await (track ? interaction.reply(`↕️ Moved ${label(track)} to position ${to}`) : refuse('There is no song at that position.'));
       }
-      case 'clear':
+      case 'clear': {
         session.queue.length = 0;
-        return await interaction.reply('🧹 Cleared the queue');
+        // Queue loop would put the current song back and repeat it forever.
+        const looped = session.loop === 'queue';
+        if (looped) session.loop = 'off';
+        return await interaction.reply(looped ? '🧹 Cleared the queue and turned off loop' : '🧹 Cleared the queue');
+      }
     }
   } catch (err) {
     console.error('command:', err);

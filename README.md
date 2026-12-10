@@ -34,7 +34,7 @@ It plays YouTube and YouTube Music in a voice channel, with no Google login or A
 | `/loop mode` | Repeats the current song, the whole queue, or nothing |
 | `/shuffle` | Shuffles the queue |
 | `/remove position`, `/move from to` | Removes or moves a song in the queue |
-| `/clear` | Empties the queue but keeps playing the current song |
+| `/clear` | Empties the queue but keeps playing the current song. Turns off queue loop. |
 | `/stop` | Clears the queue and leaves |
 | `/help` | Lists every command, visible only to you |
 
