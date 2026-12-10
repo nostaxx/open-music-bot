@@ -63,6 +63,10 @@ npm test
 
 This project is not affiliated with Discord, YouTube or Google. It includes no music. [YouTube's terms](https://www.youtube.com/t/terms) restrict automated access and streaming music from the service, and copyright law varies by country. You are responsible for how you use it.
 
+## Support
+
+If this bot is useful to you, you can [buy me a coffee](https://buymeacoffee.com/nostax).
+
 ## License
 
 [MIT](LICENSE): free to use, change and share.
