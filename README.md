@@ -36,6 +36,7 @@ It plays YouTube and YouTube Music in a voice channel, with no Google login or A
 | `/remove position`, `/move from to` | Removes or moves a song in the queue |
 | `/clear` | Empties the queue but keeps playing the current song |
 | `/stop` | Clears the queue and leaves |
+| `/help` | Lists every command, visible only to you |
 
 The "Now playing" message has ⏯️ ⏭️ ⏹️ buttons. They work only for people in the bot's voice channel, like the commands.
 

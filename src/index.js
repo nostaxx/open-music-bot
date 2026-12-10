@@ -47,7 +47,19 @@ const commands = [
     .addIntegerOption((o) => o.setName('to').setDescription('New position').setRequired(true).setMinValue(1)),
   command('clear', 'Remove every song from the queue, but keep playing the current one'),
   command('stop', 'Clear the queue and leave the voice channel'),
+  command('help', 'List every command'),
 ];
+
+// Built from the command list above, so it never goes out of date.
+const HELP = [
+  '**🎵 Commands**',
+  ...commands.map(({ name, description, options }) => {
+    const args = options.map((o) => (o.required ? o.name : `[${o.name}]`)).join(' ');
+    return `\`/${name}${args ? ` ${args}` : ''}\` — ${description}`;
+  }),
+  '',
+  'The "Now playing" message has ⏯️ ⏭️ ⏹️ buttons. Commands and buttons that control the music work only from the bot\'s voice channel.',
+].join('\n');
 
 const EMPTY_CHANNEL_MS = 60_000;
 const LOOP_TEXT = { off: '➡️ Loop is off', track: '🔂 Looping the current song', queue: '🔁 Looping the queue' };
@@ -174,6 +186,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   try {
     const { guild, guildId, member, options } = interaction;
     const commandName = interaction.isButton() ? interaction.customId : interaction.commandName;
+    if (commandName === 'help') return await interaction.reply({ content: HELP, flags: MessageFlags.Ephemeral });
     const session = sessions.get(guildId);
     if (commandName !== 'play' && !session) return await refuse('Nothing is playing.');
     if (commandName === 'queue') return await interaction.reply(showQueue(session));
