@@ -1,6 +1,6 @@
 import {
-  ApplicationIntegrationType, Client, Events, GatewayIntentBits, InteractionContextType, MessageFlags,
-  SlashCommandBuilder, escapeMarkdown,
+  ActionRowBuilder, ApplicationIntegrationType, ButtonBuilder, ButtonStyle, Client, Events, GatewayIntentBits,
+  InteractionContextType, MessageFlags, SlashCommandBuilder, escapeMarkdown,
 } from 'discord.js';
 import { VoiceConnectionStatus, entersState, joinVoiceChannel } from '@discordjs/voice';
 import { Session } from './session.js';
@@ -65,18 +65,31 @@ function label({ title, duration }) {
   return duration ? `**${escapeMarkdown(title)}** (${clock(duration)})` : `**${escapeMarkdown(title)}**`;
 }
 
+const buttons = new ActionRowBuilder().addComponents(
+  new ButtonBuilder().setCustomId('toggle').setEmoji('⏯️').setStyle(ButtonStyle.Secondary),
+  new ButtonBuilder().setCustomId('skip').setEmoji('⏭️').setStyle(ButtonStyle.Secondary),
+  new ButtonBuilder().setCustomId('stop').setEmoji('⏹️').setStyle(ButtonStyle.Secondary),
+);
+
 function startSession(voiceChannel, textChannel, tracks) {
   const { guild } = voiceChannel;
-  const say = (text) => textChannel?.send(text).catch((err) => console.error('send:', err.message));
+  const say = (msg) => textChannel?.send(msg).catch((err) => console.error('send:', err.message));
+  // Only the newest "Now playing" message keeps its buttons.
+  let panel;
+  const clearPanel = () => panel?.then((m) => m?.edit({ components: [] })).catch(() => {});
   const connection = joinVoiceChannel({
     channelId: voiceChannel.id,
     guildId: guild.id,
     adapterCreator: guild.voiceAdapterCreator,
   });
   const session = new Session({
-    onPlay: (track) => say(`▶️ Now playing ${label(track)}`),
+    onPlay: (track) => {
+      clearPanel();
+      panel = say({ content: `▶️ Now playing ${label(track)}`, components: [buttons] });
+    },
     onError: (track, err) => say(`⚠️ Couldn't play ${label(track)}: ${err.message}`),
     onEnd: () => {
+      clearPanel();
       clearTimeout(session.emptyTimer);
       sessions.delete(guild.id);
       if (connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
@@ -153,10 +166,11 @@ function showNowPlaying({ current, player }) {
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isChatInputCommand() || !interaction.inCachedGuild()) return;
+  if (!(interaction.isChatInputCommand() || interaction.isButton()) || !interaction.inCachedGuild()) return;
   const refuse = (content) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
   try {
-    const { commandName, guild, guildId, member, options } = interaction;
+    const { guild, guildId, member, options } = interaction;
+    const commandName = interaction.isButton() ? interaction.customId : interaction.commandName;
     const session = sessions.get(guildId);
     if (commandName !== 'play' && !session) return await refuse('Nothing is playing.');
     if (commandName === 'queue') return await interaction.reply(showQueue(session));
@@ -176,6 +190,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const n = options.getInteger('position');
         return await (session.skipTo(n) ? interaction.reply(`⏭️ Skipped to song ${n}`) : refuse(`There is no song ${n} in the queue.`));
       }
+      case 'toggle':
+        if (session.player.unpause()) return await interaction.reply('▶️ Resumed');
+        return await (session.player.pause() ? interaction.reply('⏸️ Paused') : refuse('Nothing to pause.'));
       case 'pause':
         return await (session.player.pause() ? interaction.reply('⏸️ Paused') : refuse('Nothing to pause.'));
       case 'resume':

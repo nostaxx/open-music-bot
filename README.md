@@ -37,6 +37,8 @@ It plays YouTube and YouTube Music in a voice channel, with no Google login or A
 | `/clear` | Empties the queue but keeps playing the current song |
 | `/stop` | Clears the queue and leaves |
 
+The "Now playing" message has ⏯️ ⏭️ ⏹️ buttons. They work only for people in the bot's voice channel, like the commands.
+
 > [!NOTE]
 > The bot leaves 5 minutes after the queue ends, or 1 minute after everyone else has left the channel.
 
