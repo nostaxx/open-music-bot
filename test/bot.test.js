@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
-import { Session } from '../session.js';
-import { errorLine, toTarget, toTracks } from '../ytdlp.js';
+import { Session } from '../src/session.js';
+import { errorLine, toTarget, toTracks } from '../src/ytdlp.js';
 
 test('queries become a search or a link', () => {
   assert.equal(toTarget(' daft punk ').target, 'ytsearch1:daft punk');
@@ -72,4 +72,84 @@ test('stop while a track is loading ends quietly', async () => {
   session.stop();
   await done;
   assert.deepEqual(log, []);
+});
+
+test('loop track replays a finished song, and skip moves on', async () => {
+  const { session, log, done } = fakeSession(async () => {});
+  session.loop = 'track';
+  session.run();
+  await tick();
+  session.player.emit('idle');
+  await tick();
+  session.skip();
+  await tick();
+  session.loop = 'off';
+  session.player.emit('idle');
+  await tick();
+  session.player.emit('idle');
+  await done;
+  assert.deepEqual(log, ['play a', 'play a', 'play b', 'play c']);
+});
+
+test('loop queue keeps finished and skipped songs but drops broken ones', async () => {
+  const { session, log } = fakeSession(async (url) => { if (url === 'b') throw new Error('gone'); });
+  session.loop = 'queue';
+  session.run();
+  await tick();
+  session.skip();
+  await tick();
+  session.player.emit('idle');
+  await tick();
+  assert.deepEqual([session.current.url, ...session.queue.map((t) => t.url)], ['a', 'c']); // a is playing again
+  session.stop();
+  assert.deepEqual(log, ['play a', 'error b gone', 'play c', 'play a']);
+});
+
+test('a song cut short is reported and not looped', async () => {
+  const { session, log, done } = fakeSession(async (url) => (url === 'a' ? { metadata: { error: new Error('cut') } } : {}));
+  session.loop = 'track';
+  session.run();
+  await tick();
+  session.player.emit('idle');
+  await tick();
+  session.loop = 'off';
+  session.player.emit('idle');
+  await tick();
+  session.player.emit('idle');
+  await done;
+  assert.deepEqual(log, ['play a', 'error a cut', 'play b', 'play c']);
+});
+
+test('skipTo in queue loop keeps the loop order', async () => {
+  const { session } = fakeSession(async () => {});
+  session.add([{ url: 'd' }]);
+  session.loop = 'queue';
+  session.run();
+  await tick();
+  session.skipTo(3);
+  await tick();
+  assert.deepEqual([session.current.url, ...session.queue.map((t) => t.url)], ['d', 'a', 'b', 'c']);
+  session.stop();
+});
+
+test('queue editing: play next, move, remove, skipTo, shuffle', async () => {
+  const { session, log } = fakeSession(async () => {});
+  const urls = () => session.queue.map((t) => t.url);
+  session.add([{ url: 'n' }], true);
+  assert.deepEqual(urls(), ['n', 'a', 'b', 'c']);
+  assert.equal(session.move(4, 1).url, 'c');
+  assert.deepEqual(urls(), ['c', 'n', 'a', 'b']);
+  assert.equal(session.remove(2).url, 'n');
+  assert.equal(session.remove(9), undefined);
+  session.shuffle();
+  assert.deepEqual(urls().sort(), ['a', 'b', 'c']);
+  session.queue.sort((x, y) => x.url.localeCompare(y.url));
+  assert.equal(session.skipTo(1), false); // nothing playing yet
+  session.run();
+  await tick();
+  assert.equal(session.skipTo(5), false);
+  assert.equal(session.skipTo(2), true);
+  await tick();
+  assert.deepEqual(log, ['play a', 'play c']);
+  session.stop();
 });
