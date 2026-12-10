@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
-import { Session } from '../session.js';
-import { errorLine, toTarget, toTracks } from '../ytdlp.js';
+import { Session } from '../src/session.js';
+import { errorLine, toTarget, toTracks } from '../src/ytdlp.js';
 
 test('queries become a search or a link', () => {
   assert.equal(toTarget(' daft punk ').target, 'ytsearch1:daft punk');

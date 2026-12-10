@@ -9,6 +9,6 @@ ENV PATH=/home/node/venv/bin:$PATH NODE_ENV=production
 RUN python3 -m venv /home/node/venv && pip install --no-cache-dir "yt-dlp[default]"
 COPY --chown=node:node package*.json ./
 RUN npm ci --omit=dev
-COPY --chown=node:node *.js ./
+COPY --chown=node:node src ./src
 # YouTube changes break old yt-dlp versions, so every start updates it; a failed update is not fatal.
-CMD ["sh", "-c", "pip install -q --no-cache-dir -U 'yt-dlp[default]'; exec node index.js"]
+CMD ["sh", "-c", "pip install -q --no-cache-dir -U 'yt-dlp[default]'; exec node src/index.js"]
